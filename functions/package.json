@@ -24,9 +24,11 @@
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
-    "@types/node": "^18.19.0",
+    "@types/node": "^22.20.1",
     "@types/qrcode": "^1.5.5",
     "@types/qrcode-terminal": "^0.12.2",
+    "@types/request": "^2.48.13",
+    "@types/tough-cookie": "^4.0.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
   },
