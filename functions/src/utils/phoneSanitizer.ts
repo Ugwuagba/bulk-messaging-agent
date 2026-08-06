@@ -49,12 +49,34 @@ export function sanitizePhoneNumber(
   // Remove any non-digits remaining
   let digitsOnly = cleaned.replace(/\D/g, "");
 
-  // If starts with national zero (e.g., 080... or 070...), strip leading 0 and attach default country code
-  if (digitsOnly.startsWith("0")) {
-    digitsOnly = defaultCountryCode + digitsOnly.substring(1);
-  } else if (!hasPlus && digitsOnly.length <= 10) {
-    // If local number without leading zero (e.g. 8031234567), attach default country code
-    digitsOnly = defaultCountryCode + digitsOnly;
+  // If already starts with a recognized international country code (e.g. 233, 260, 254, 237, 223, 250, 265, 92, 234)
+  const knownCountryCodes = ["234", "233", "260", "254", "237", "223", "250", "265", "92", "256", "237"];
+  const matchesKnownCountry = knownCountryCodes.some((cc) => digitsOnly.startsWith(cc) && digitsOnly.length >= 11);
+
+  if (!matchesKnownCountry) {
+    if (digitsOnly.startsWith("0")) {
+      const rest = digitsOnly.substring(1);
+      // Ghana mobile prefixes (020, 023, 024, 026, 027, 028, 050, 053, 054, 055, 057, 059)
+      if (/^(20|23|24|26|27|28|50|53|54|55|57|59)/.test(rest) && rest.length === 9) {
+        digitsOnly = "233" + rest;
+      }
+      // Zambia mobile prefixes (095, 096, 097, 075, 076, 077)
+      else if (/^(95|96|97|75|76|77)/.test(rest) && rest.length === 9) {
+        digitsOnly = "260" + rest;
+      }
+      // Rwanda mobile prefixes (078, 079, 072, 073)
+      else if (/^(78|79|72|73)/.test(rest) && rest.length === 9) {
+        digitsOnly = "250" + rest;
+      }
+      // Nigeria mobile prefixes (070, 080, 081, 090, 091)
+      else if (/^(70|80|81|90|91)/.test(rest) && rest.length === 10) {
+        digitsOnly = "234" + rest;
+      } else {
+        digitsOnly = defaultCountryCode + rest;
+      }
+    } else if (!hasPlus && digitsOnly.length <= 10) {
+      digitsOnly = defaultCountryCode + digitsOnly;
+    }
   }
 
   // Basic length validation (E.164 numbers are between 7 and 15 digits)
