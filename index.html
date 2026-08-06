@@ -633,7 +633,8 @@ Join the conversation in our delegate WhatsApp Group:
   </div>
 
   <script>
-    const API_BASE = "https://us-central1-yalcon2026.cloudfunctions.net";
+    const API_BASE = "https://getdashboardoverview-ujzj6cw2xa-uc.a.run.app";
+    const TRIGGER_URL = "https://triggerbroadcastnow-ujzj6cw2xa-uc.a.run.app";
     let allDelegates = [];
     let currentFilter = "all";
 
@@ -763,7 +764,7 @@ Join the conversation in our delegate WhatsApp Group:
       }
       logConsole("Initiating manual WhatsApp broadcast execution...", "warn");
       try {
-        const res = await fetch(`${API_BASE}/triggerBroadcastNow`);
+        const res = await fetch(TRIGGER_URL);
         const data = await res.json();
         if (data.success) {
           logConsole("Broadcast triggered successfully!", "success");

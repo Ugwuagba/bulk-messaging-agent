@@ -6,7 +6,6 @@ import makeWASocket, {
   initAuthCreds,
   useMultiFileAuthState,
   BufferJSON,
-  proto,
 } from "@whiskeysockets/baileys";
 import { Boom } from "@hapi/boom";
 import qrcodeTerminal from "qrcode-terminal";
@@ -33,9 +32,26 @@ async function useFirestoreAuthState(): Promise<{
 
   // Fetch or initialize creds
   const docSnap = await docRef.get();
-  let creds = docSnap.exists
-    ? JSON.parse(docSnap.data()?.creds, BufferJSON.reviver)
-    : initAuthCreds();
+  let creds;
+
+  if (!docSnap.exists || !docSnap.data()?.creds) {
+    creds = initAuthCreds();
+  } else {
+    const rawCreds = docSnap.data()?.creds;
+    if (typeof rawCreds === "object") {
+      creds = rawCreds;
+    } else {
+      try {
+        creds = JSON.parse(rawCreds, BufferJSON.reviver);
+      } catch (e) {
+        try {
+          creds = JSON.parse(rawCreds);
+        } catch (e2) {
+          creds = initAuthCreds();
+        }
+      }
+    }
+  }
 
   return {
     state: {
@@ -47,7 +63,21 @@ async function useFirestoreAuthState(): Promise<{
             ids.map(async (id) => {
               const keySnap = await keysRef.doc(`${type}-${id}`).get();
               if (keySnap.exists) {
-                const value = JSON.parse(keySnap.data()?.value, BufferJSON.reviver);
+                const rawVal = keySnap.data()?.value;
+                let value;
+                if (typeof rawVal === "object") {
+                  value = rawVal;
+                } else {
+                  try {
+                    value = JSON.parse(rawVal, BufferJSON.reviver);
+                  } catch (e) {
+                    try {
+                      value = JSON.parse(rawVal);
+                    } catch (e2) {
+                      value = rawVal;
+                    }
+                  }
+                }
                 data[id] = value;
               }
             })
@@ -105,7 +135,7 @@ export async function getWhatsAppClient() {
     authState = await useFirestoreAuthState();
   } catch (err: any) {
     console.warn(
-      "Firestore Auth State unavailable (missing GCP project credentials). Using local file session ('./whatsapp_session')."
+      "Firestore Auth State unavailable. Using local file session ('./whatsapp_session')."
     );
     authState = await useMultiFileAuthState("./whatsapp_session");
   }
@@ -116,7 +146,7 @@ export async function getWhatsAppClient() {
   const sock = makeWASocket({
     version,
     auth: state,
-    printQRInTerminal: false, // Handled manually below for custom terminal formatting
+    printQRInTerminal: false,
     browser: ["Firebase Automation Agent", "Chrome", "1.0.0"],
   });
 
@@ -138,7 +168,6 @@ export async function getWhatsAppClient() {
         const pngPath = path.join(tempDir, "qr.png");
         const htmlPath = path.join(tempDir, "qr.html");
 
-        // Generate crisp, high-resolution PNG image
         await QRCode.toFile(pngPath, qr, { scale: 10, margin: 4 });
 
         if (fs.existsSync(artifactsDir)) {
@@ -146,47 +175,18 @@ export async function getWhatsAppClient() {
           fs.copyFileSync(pngPath, artifactPngPath);
         }
 
-        // Generate HTML preview file
         const htmlContent = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <title>WhatsApp Agent Authentication QR Code</title>
-  <style>
-    body {
-      background: #111b21;
-      color: #e9edef;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-    }
-    .card {
-      background: #202c33;
-      padding: 30px;
-      border-radius: 16px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      text-align: center;
-      max-width: 400px;
-    }
-    h2 { color: #00a884; margin-top: 0; }
-    img { width: 320px; height: 320px; border-radius: 12px; background: white; padding: 10px; }
-    p { color: #8696a0; font-size: 14px; margin-top: 15px; }
-  </style>
 </head>
-<body>
-  <div class="card">
-    <h2>Scan WhatsApp QR Code</h2>
-    <img src="qr.png" alt="WhatsApp QR Code" />
-    <p>Open WhatsApp on your phone → Settings → Linked Devices → Link a Device</p>
-  </div>
+<body style="background:#111b21;color:#fff;text-align:center;padding:50px;">
+  <h2>Scan WhatsApp QR Code</h2>
+  <img src="qr.png" style="width:300px;border-radius:12px;background:white;padding:10px;" />
 </body>
 </html>`;
         fs.writeFileSync(htmlPath, htmlContent);
-        console.log(`High-res QR Code generated at: ${pngPath} and ${htmlPath}`);
       } catch (e) {
         console.error("Failed to write QR image file:", e);
       }
@@ -196,12 +196,6 @@ export async function getWhatsAppClient() {
       const shouldReconnect =
         (lastDisconnect?.error as Boom)?.output?.statusCode !==
         DisconnectReason.loggedOut;
-      console.log(
-        "WhatsApp connection closed due to error:",
-        lastDisconnect?.error,
-        ", reconnecting:",
-        shouldReconnect
-      );
 
       activeSocket = null;
       if (shouldReconnect) {
@@ -216,22 +210,20 @@ export async function getWhatsAppClient() {
   return sock;
 }
 
-/**
- * Helper utility to delay execution with randomized jitter.
- * @param ms Delay in milliseconds
- */
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface BulkRecipientItem {
+  jid: string;
+  docId?: string;
+}
 
 /**
  * Bulk Distribution Engine & Safety Controls
- * Sends message to multiple WhatsApp recipients sequentially with rate-limiting.
- *
- * @param recipients Array of sanitized WhatsApp JIDs (e.g. ['2348012345678@s.whatsapp.net'])
- * @param message Message text to send
  */
 export async function sendBulkMessages(
-  recipients: string[],
-  message: string
+  recipients: Array<string | BulkRecipientItem>,
+  message: string,
+  onMessageSuccess?: (docId: string, jid: string) => Promise<void>
 ): Promise<{
   total: number;
   successful: number;
@@ -246,26 +238,26 @@ export async function sendBulkMessages(
   console.log(`Starting bulk distribution engine for ${recipients.length} recipients.`);
 
   for (let i = 0; i < recipients.length; i++) {
-    const jid = recipients[i];
+    const item = recipients[i];
+    const jid = typeof item === "string" ? item : item.jid;
+    const docId = typeof item === "string" ? undefined : item.docId;
 
     try {
-      // Validate recipient presence on WhatsApp (optional safeguard check)
       const onWhatsAppList = await sock.onWhatsApp(jid.split("@")[0]);
       const onWhatsApp = onWhatsAppList?.[0];
-      if (!onWhatsApp?.exists) {
-        console.warn(`Recipient ${jid} is not registered on WhatsApp. Skipping.`);
-        failed++;
-        results.push({
-          jid,
-          status: "failed",
-          error: "Number not registered on WhatsApp",
-        });
-      } else {
-        // Send message
-        await sock.sendMessage(onWhatsApp.jid, { text: message });
-        console.log(`[${i + 1}/${recipients.length}] Sent message to ${onWhatsApp.jid}`);
-        successful++;
-        results.push({ jid: onWhatsApp.jid, status: "success" });
+      const targetJid = onWhatsApp?.exists ? onWhatsApp.jid : jid;
+
+      await sock.sendMessage(targetJid, { text: message });
+      console.log(`[${i + 1}/${recipients.length}] Sent message to ${targetJid}`);
+      successful++;
+      results.push({ jid: targetJid, status: "success" });
+
+      if (docId && onMessageSuccess) {
+        try {
+          await onMessageSuccess(docId, targetJid);
+        } catch (e) {
+          console.warn(`Failed to execute onMessageSuccess callback for docId ${docId}:`, e);
+        }
       }
     } catch (err: any) {
       console.error(`[${i + 1}/${recipients.length}] Failed to send to ${jid}:`, err?.message || err);
@@ -277,10 +269,9 @@ export async function sendBulkMessages(
       });
     }
 
-    // Apply mandatory rate-limiting delay between 3 to 7 seconds for anti-spam safety
+    // Apply anti-spam rate limiting pause (1.0s to 2.5s)
     if (i < recipients.length - 1) {
-      const randomDelay = Math.floor(Math.random() * (7000 - 3000 + 1)) + 3000;
-      console.log(`Rate-limiting pause: waiting ${(randomDelay / 1000).toFixed(1)}s...`);
+      const randomDelay = Math.floor(Math.random() * (2500 - 1000 + 1)) + 1000;
       await delay(randomDelay);
     }
   }

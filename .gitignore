@@ -22,3 +22,5 @@ qr.html
 .DS_Store
 .vscode/
 .idea/
+
+.vercel

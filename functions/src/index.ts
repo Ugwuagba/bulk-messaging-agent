@@ -111,7 +111,7 @@ async function executeBulkBroadcast(broadcastTag: string) {
     return { status: "empty", total: 0 };
   }
 
-  const recipients: string[] = [];
+  const recipients: Array<{ jid: string; docId: string }> = [];
   const userMap = new Map<string, string>(); // JID -> Delegate Name
 
   delegatesSnap.forEach((doc) => {
@@ -133,7 +133,7 @@ async function executeBulkBroadcast(broadcastTag: string) {
     }
 
     if (!userMap.has(sanitized.jid)) {
-      recipients.push(sanitized.jid);
+      recipients.push({ jid: sanitized.jid, docId: doc.id });
       userMap.set(sanitized.jid, delegateName);
     }
   });
@@ -150,8 +150,22 @@ async function executeBulkBroadcast(broadcastTag: string) {
     DEFAULT_BROADCAST_MESSAGE
   );
 
-  // Execute bulk message queue with rate-limiting safety controls
-  const stats = await sendBulkMessages(recipients, broadcastMessage);
+  // Execute bulk message queue with rate-limiting safety controls and live Firestore document updates
+  const stats = await sendBulkMessages(
+    recipients,
+    broadcastMessage,
+    async (docId: string, jid: string) => {
+      await db.collection("delegates").doc(docId).set(
+        {
+          whatsappWelcomeSent: true,
+          broadcastSent: true,
+          whatsappWelcomeTimestamp: new Date().toISOString(),
+          sanitizedPhone: jid.split("@")[0],
+        },
+        { merge: true }
+      );
+    }
+  );
 
   // Log broadcast audit trail into Firestore `broadcast_logs` collection
   await db.collection("broadcast_logs").add({
@@ -333,7 +347,7 @@ export const getDashboardOverview = onRequest(async (req, res) => {
       const data = doc.data();
       const rawPhone = extractDelegatePhone(data) || "";
       const delegateName = extractDelegateName(data);
-      const isSent = !!data.whatsappWelcomeSent;
+      const isSent = !!(data.whatsappWelcomeSent || data.broadcastSent || data.whatsappSent);
 
       if (isSent) welcomeSentCount++;
 
