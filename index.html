@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YALCON 2026 — WhatsApp Agent Monitor & Command Center</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    :root {
+      --bg-dark: #0b0f17;
+      --bg-card: #141c28;
+      --bg-card-hover: #1b2636;
+      --bg-input: #0f1622;
+      --border-color: #233146;
+      --primary: #00a884;
+      --primary-glow: rgba(0, 168, 132, 0.25);
+      --accent-blue: #3b82f6;
+      --accent-purple: #8b5cf6;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dark: #64748b;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    /* Container */
+    .app-container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 46px;
+      height: 46px;
+      background: linear-gradient(135deg, #00a884, #059669);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      color: #fff;
+      box-shadow: 0 0 20px var(--primary-glow);
+    }
+
+    .brand-text h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+
+    .brand-text p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--success);
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background-color: var(--success);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--success);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.2); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #00a884, #047857);
+      color: #fff;
+      box-shadow: 0 4px 14px var(--primary-glow);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #00c49a, #059669);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--text-muted);
+    }
+
+    /* KPI Metrics Cards */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .metric-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--accent-color, var(--primary));
+    }
+
+    .metric-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .metric-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .metric-icon {
+      font-size: 18px;
+      color: var(--accent-color, var(--primary));
+      width: 36px;
+      height: 36px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .metric-value {
+      font-size: 32px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: var(--bg-input);
+      border-radius: 3px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #00a884, #10b981);
+      border-radius: 3px;
+      transition: width 0.5s ease;
+    }
+
+    .metric-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Main Grid Layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Panel Component */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-title i {
+      color: var(--primary);
+    }
+
+    /* Controls Bar */
+    .table-controls {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dark);
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 10px 14px 10px 40px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+    }
+
+    .filter-tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-input);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+    }
+
+    .tab-btn {
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    /* Table */
+    .table-container {
+      overflow-x: auto;
+      max-height: 480px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    th {
+      background: var(--bg-input);
+      color: var(--text-muted);
+      font-weight: 600;
+      padding: 12px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-size: 11px;
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+    }
+
+    tbody tr:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-success {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-pending {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    /* Terminal Console */
+    .console-box {
+      background: #06090e;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: #38bdf8;
+      max-height: 300px;
+      overflow-y: auto;
+      line-height: 1.6;
+    }
+
+    .log-line {
+      margin-bottom: 6px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .log-time {
+      color: #64748b;
+      user-select: none;
+    }
+
+    .log-info { color: #38bdf8; }
+    .log-success { color: #34d399; }
+    .log-warn { color: #fbbf24; }
+
+    /* Template Editor Preview */
+    .template-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 13px;
+      color: var(--text-main);
+      white-space: pre-wrap;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    
+    <!-- Top Header -->
+    <header>
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-brands fa-whatsapp"></i>
+        </div>
+        <div class="brand-text">
+          <h1>YALCON 2026 — WhatsApp Agent Monitor</h1>
+          <p>Real-time Delegate Broadcast & Delivery Dashboard</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="status-badge">
+          <span class="status-dot"></span>
+          <span id="gatewayStatusText">Gateway Authenticated</span>
+        </div>
+
+        <button class="btn btn-secondary" onclick="fetchDashboardData()">
+          <i class="fa-solid fa-rotate-right"></i> Refresh
+        </button>
+
+        <button class="btn btn-primary" onclick="triggerBroadcast()">
+          <i class="fa-solid fa-paper-plane"></i> Send Broadcast Now
+        </button>
+      </div>
+    </header>
+
+    <!-- Metrics Grid -->
+    <div class="metrics-grid">
+      
+      <div class="metric-card" style="--accent-color: #3b82f6;">
+        <div class="metric-header">
+          <span class="metric-title">Total Delegates</span>
+          <div class="metric-icon"><i class="fa-solid fa-users"></i></div>
+        </div>
+        <div class="metric-value" id="statTotal">--</div>
+        <div class="metric-sub">Registered in Firestore <code>delegates</code></div>
+      </div>
+
+      <div class="metric-card" style="--accent-color: #10b981;">
+        <div class="metric-header">
+          <span class="metric-title">Delivered Messages</span>
+          <div class="metric-icon"><i class="fa-solid fa-circle-check"></i></div>
+        </div>
+        <div class="metric-value" id="statDelivered">--</div>
+        <div class="metric-sub" id="statDeliveredSub">Sent welcome / broadcast</div>
+      </div>
+
+      <div class="metric-card" style="--accent-color: #f59e0b;">
+        <div class="metric-header">
+          <span class="metric-title">Pending / In-Queue</span>
+          <div class="metric-icon"><i class="fa-solid fa-hourglass-half"></i></div>
+        </div>
+        <div class="metric-value" id="statPending">--</div>
+        <div class="metric-sub">Awaiting next batch dispatch</div>
+      </div>
+
+      <div class="metric-card" style="--accent-color: #8b5cf6;">
+        <div class="metric-header">
+          <span class="metric-title">Delivery Rate</span>
+          <div class="metric-icon"><i class="fa-solid fa-chart-line"></i></div>
+        </div>
+        <div class="metric-value" id="statRate">0%</div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progressBar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Main Content Layout -->
+    <div class="dashboard-grid">
+      
+      <!-- Left Column: Delegates List -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <i class="fa-solid fa-address-book"></i> Delegates Delivery Status
+          </div>
+          <span style="font-size: 12px; color: var(--text-muted);" id="delegatesCountLabel">Showing 0 delegates</span>
+        </div>
+
+        <div class="table-controls">
+          <div class="search-box">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" id="searchInput" class="search-input" placeholder="Search delegate by name or phone..." oninput="filterDelegates()" />
+          </div>
+
+          <div class="filter-tabs">
+            <button class="tab-btn active" onclick="setFilter('all', this)">All</button>
+            <button class="tab-btn" onclick="setFilter('delivered', this)">Delivered</button>
+            <button class="tab-btn" onclick="setFilter('pending', this)">Pending</button>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Delegate Name</th>
+                <th>WhatsApp Number</th>
+                <th>Status</th>
+                <th>Delivery Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="delegatesTableBody">
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                  Loading delegates live status...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Right Column: Audit Logs & Template Preview -->
+      <div>
+        
+        <!-- Live Audit Log Panel -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <i class="fa-solid fa-terminal"></i> Broadcast Audit Logs
+            </div>
+            <i class="fa-solid fa-shield-halved" style="color: var(--primary);"></i>
+          </div>
+
+          <div class="console-box" id="consoleBox">
+            <div class="log-line">
+              <span class="log-time">[System]</span>
+              <span class="log-info">Connecting to Cloud Functions API...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Message Template Preview Panel -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <i class="fa-solid fa-message"></i> Message Template Preview
+            </div>
+          </div>
+
+          <p style="font-size: 12px; color: var(--text-muted);">
+            Broadcast template configured with custom WhatsApp Group Link:
+          </p>
+
+          <div class="template-card">
+🌟 *Weekly Update: Young African Leaders Conference 2026!* 🌟
+
+Check out the latest updates and finalized schedules on our website:
+🌐 https://yalcon-2026.vercel.app/
+
+Join the conversation in our delegate WhatsApp Group:
+👉 https://chat.whatsapp.com/LOJQw2ovvrm7mdH1h4HzdN
+
+— The YALCON 2026 Team
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const API_BASE = "https://us-central1-yalcon2026.cloudfunctions.net";
+    let allDelegates = [];
+    let currentFilter = "all";
+
+    async function fetchDashboardData() {
+      try {
+        logConsole("Fetching latest live status from Firestore...", "info");
+        const res = await fetch(`${API_BASE}/getDashboardOverview`);
+        const data = await res.json();
+
+        if (data.success) {
+          allDelegates = data.delegates || [];
+          updateKPIs(data.stats);
+          renderDelegatesTable();
+          renderAuditLogs(data.recentLogs);
+          logConsole(`Successfully loaded ${allDelegates.length} delegates from Firestore.`, "success");
+        } else {
+          logConsole("API Error: " + (data.error || "Failed to fetch"), "warn");
+        }
+      } catch (err) {
+        logConsole("Network error connecting to Cloud Functions API: " + err.message, "warn");
+      }
+    }
+
+    function updateKPIs(stats) {
+      if (!stats) return;
+      document.getElementById("statTotal").innerText = stats.totalDelegates || 0;
+      document.getElementById("statDelivered").innerText = stats.welcomeSentCount || 0;
+      document.getElementById("statPending").innerText = stats.welcomePendingCount || 0;
+
+      const rate = stats.totalDelegates > 0 
+        ? Math.round((stats.welcomeSentCount / stats.totalDelegates) * 100) 
+        : 0;
+
+      document.getElementById("statRate").innerText = rate + "%";
+      document.getElementById("progressBar").style.width = rate + "%";
+    }
+
+    function renderDelegatesTable() {
+      const tbody = document.getElementById("delegatesTableBody");
+      const search = document.getElementById("searchInput").value.toLowerCase().trim();
+
+      const filtered = allDelegates.filter(d => {
+        const matchesFilter = 
+          currentFilter === "all" ? true :
+          currentFilter === "delivered" ? d.welcomeSent :
+          !d.welcomeSent;
+
+        const matchesSearch = 
+          d.name.toLowerCase().includes(search) ||
+          d.sanitizedPhone.toLowerCase().includes(search) ||
+          d.whatsApp.toLowerCase().includes(search);
+
+        return matchesFilter && matchesSearch;
+      });
+
+      document.getElementById("delegatesCountLabel").innerText = `Showing ${filtered.length} of ${allDelegates.length} delegates`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 25px;">
+              No delegates match the selected filter.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(d => {
+        const statusBadge = d.welcomeSent
+          ? `<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Delivered</span>`
+          : `<span class="badge badge-pending"><i class="fa-solid fa-clock"></i> Pending / Queue</span>`;
+
+        const timestamp = d.welcomeTimestamp 
+          ? new Date(d.welcomeTimestamp).toLocaleString() 
+          : "—";
+
+        return `
+          <tr>
+            <td style="font-weight: 600;">${escapeHtml(d.name)}</td>
+            <td style="font-family: 'JetBrains Mono', monospace; color: var(--primary);">${escapeHtml(d.sanitizedPhone)}</td>
+            <td>${statusBadge}</td>
+            <td style="color: var(--text-muted);">${timestamp}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function setFilter(filterType, btn) {
+      currentFilter = filterType;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderDelegatesTable();
+    }
+
+    function filterDelegates() {
+      renderDelegatesTable();
+    }
+
+    function renderAuditLogs(logs) {
+      if (!logs || logs.length === 0) return;
+      logs.forEach(log => {
+        const timeStr = new Date(log.timestamp).toLocaleTimeString();
+        logConsole(`[Broadcast ${log.tag}] Sent: ${log.successfulCount}, Failed: ${log.failedCount}, Total: ${log.totalRecipients}`, "info");
+      });
+    }
+
+    function logConsole(msg, type = "info") {
+      const box = document.getElementById("consoleBox");
+      const time = new Date().toLocaleTimeString();
+      const line = document.createElement("div");
+      line.className = "log-line";
+      
+      const typeClass = type === "success" ? "log-success" : type === "warn" ? "log-warn" : "log-info";
+
+      line.innerHTML = `
+        <span class="log-time">[${time}]</span>
+        <span class="${typeClass}">${escapeHtml(msg)}</span>
+      `;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function triggerBroadcast() {
+      if (!confirm("Are you sure you want to trigger the manual WhatsApp broadcast to all delegates now?")) {
+        return;
+      }
+      logConsole("Initiating manual WhatsApp broadcast execution...", "warn");
+      try {
+        const res = await fetch(`${API_BASE}/triggerBroadcastNow`);
+        const data = await res.json();
+        if (data.success) {
+          logConsole("Broadcast triggered successfully!", "success");
+          fetchDashboardData();
+        } else {
+          logConsole("Broadcast Trigger Error: " + data.error, "warn");
+        }
+      } catch (e) {
+        logConsole("Failed to trigger broadcast: " + e.message, "warn");
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // Initial load & 15-second live polling
+    fetchDashboardData();
+    setInterval(fetchDashboardData, 15000);
+  </script>
+</body>
+</html>

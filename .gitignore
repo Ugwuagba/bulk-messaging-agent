@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+functions/node_modules/
+
+# TypeScript Build Output
+functions/lib/
+
+# Session Data & Auth Credentials (NEVER COMMIT SENSITIVE WHATSAPP SESSION KEYS)
+whatsapp_session/
+functions/whatsapp_session/
+*.env
+*.env.*
+
+# Logs & Temporary Files
+*.log
+firebase-debug.log
+firebase-debug.*.log
+qr.png
+qr.html
+
+# OS & IDE Files
+.DS_Store
+.vscode/
+.idea/
