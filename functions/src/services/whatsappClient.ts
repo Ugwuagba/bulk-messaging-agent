@@ -20,8 +20,6 @@ const SESSION_DOC_ID = "default_session";
 
 /**
  * Custom Firestore Authentication State Storage Adapter for Baileys.
- * Persists auth credentials and signal keys into Firestore to maintain
- * login sessions across serverless Cloud Functions restarts.
  */
 async function useFirestoreAuthState(): Promise<{
   state: AuthenticationState;
@@ -120,94 +118,90 @@ async function useFirestoreAuthState(): Promise<{
 }
 
 let activeSocket: ReturnType<typeof makeWASocket> | null = null;
+let connectionPromise: Promise<ReturnType<typeof makeWASocket>> | null = null;
 
 /**
- * Initializes or returns the active Baileys WhatsApp client socket.
+ * Initializes or returns the active Baileys WhatsApp client socket,
+ * waiting until connection === "open" before resolving.
  */
-export async function getWhatsAppClient() {
-  if (activeSocket) {
+export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnType<typeof makeWASocket>> {
+  if (activeSocket && !forceRefresh) {
     return activeSocket;
   }
-
-  let authState: { state: AuthenticationState; saveCreds: () => Promise<void> };
-
-  try {
-    authState = await useFirestoreAuthState();
-  } catch (err: any) {
-    console.warn(
-      "Firestore Auth State unavailable. Using local file session ('./whatsapp_session')."
-    );
-    authState = await useMultiFileAuthState("./whatsapp_session");
+  if (connectionPromise && !forceRefresh) {
+    return connectionPromise;
+  }
+  if (forceRefresh && activeSocket) {
+    try {
+      activeSocket.end(undefined);
+    } catch (e) {}
+    activeSocket = null;
+    connectionPromise = null;
   }
 
-  const { state, saveCreds } = authState;
-  const { version } = await fetchLatestBaileysVersion();
+  connectionPromise = new Promise(async (resolve) => {
+    let authState: { state: AuthenticationState; saveCreds: () => Promise<void> };
 
-  const sock = makeWASocket({
-    version,
-    auth: state,
-    printQRInTerminal: false,
-    browser: ["Firebase Automation Agent", "Chrome", "1.0.0"],
-  });
+    try {
+      authState = await useFirestoreAuthState();
+    } catch (err: any) {
+      console.warn("Firestore Auth State unavailable. Using local file session ('./whatsapp_session').");
+      authState = await useMultiFileAuthState("./whatsapp_session");
+    }
 
-  sock.ev.on("creds.update", saveCreds);
+    const { state, saveCreds } = authState;
+    const { version } = await fetchLatestBaileysVersion();
 
-  sock.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect, qr } = update;
+    const sock = makeWASocket({
+      version,
+      auth: state,
+      printQRInTerminal: false,
+      browser: ["Firebase Automation Agent", "Chrome", "1.0.0"],
+    });
 
-    if (qr) {
-      console.log("\n=======================================================");
-      console.log("SCAN THE QR CODE BELOW TO AUTHENTICATE WHATSAPP AGENT:");
-      console.log("=======================================================\n");
-      qrcodeTerminal.generate(qr, { small: true });
-      console.log("\n=======================================================\n");
+    sock.ev.on("creds.update", saveCreds);
 
-      try {
-        const artifactsDir = "C:\\Users\\OMEN\\.gemini\\antigravity-ide\\brain\\1f7caf4c-df8d-4880-a7f0-d444d385d81c";
-        const tempDir = fs.existsSync(artifactsDir) ? path.resolve(__dirname, "../../../") : os.tmpdir();
-        const pngPath = path.join(tempDir, "qr.png");
-        const htmlPath = path.join(tempDir, "qr.html");
+    const connectionTimeout = setTimeout(() => {
+      if (!activeSocket) {
+        console.warn("WhatsApp connection handshake timed out after 15s. Resolving current socket.");
+        activeSocket = sock;
+        resolve(sock);
+      }
+    }, 15000);
 
-        await QRCode.toFile(pngPath, qr, { scale: 10, margin: 4 });
+    sock.ev.on("connection.update", async (update) => {
+      const { connection, qr } = update;
 
-        if (fs.existsSync(artifactsDir)) {
-          const artifactPngPath = path.join(artifactsDir, "qr.png");
-          fs.copyFileSync(pngPath, artifactPngPath);
+      if (qr) {
+        console.log("\n=======================================================");
+        console.log("SCAN THE QR CODE BELOW TO AUTHENTICATE WHATSAPP AGENT:");
+        console.log("=======================================================\n");
+        qrcodeTerminal.generate(qr, { small: true });
+        console.log("\n=======================================================\n");
+
+        try {
+          const artifactsDir = "C:\\Users\\OMEN\\.gemini\\antigravity-ide\\brain\\1f7caf4c-df8d-4880-a7f0-d444d385d81c";
+          const tempDir = fs.existsSync(artifactsDir) ? path.resolve(__dirname, "../../../") : os.tmpdir();
+          const pngPath = path.join(tempDir, "qr.png");
+          await QRCode.toFile(pngPath, qr, { scale: 10, margin: 4 });
+        } catch (e) {
+          console.error("Failed to write QR image file:", e);
         }
-
-        const htmlContent = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>WhatsApp Agent Authentication QR Code</title>
-</head>
-<body style="background:#111b21;color:#fff;text-align:center;padding:50px;">
-  <h2>Scan WhatsApp QR Code</h2>
-  <img src="qr.png" style="width:300px;border-radius:12px;background:white;padding:10px;" />
-</body>
-</html>`;
-        fs.writeFileSync(htmlPath, htmlContent);
-      } catch (e) {
-        console.error("Failed to write QR image file:", e);
       }
-    }
 
-    if (connection === "close") {
-      const shouldReconnect =
-        (lastDisconnect?.error as Boom)?.output?.statusCode !==
-        DisconnectReason.loggedOut;
-
-      activeSocket = null;
-      if (shouldReconnect) {
-        getWhatsAppClient();
+      if (connection === "open") {
+        console.log("WhatsApp Gateway Client connected successfully and OPEN!");
+        clearTimeout(connectionTimeout);
+        activeSocket = sock;
+        resolve(sock);
+      } else if (connection === "close") {
+        activeSocket = null;
+        connectionPromise = null;
       }
-    } else if (connection === "open") {
-      console.log("WhatsApp Gateway Client connected successfully!");
-    }
+    });
   });
 
-  activeSocket = sock;
-  return sock;
+  return connectionPromise;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -230,43 +224,60 @@ export async function sendBulkMessages(
   failed: number;
   details: Array<{ jid: string; status: "success" | "failed"; error?: string }>;
 }> {
-  const sock = await getWhatsAppClient();
+  console.log(`Starting bulk distribution engine for ${recipients.length} recipients.`);
+  
+  let sock = await getWhatsAppClient();
   const results: Array<{ jid: string; status: "success" | "failed"; error?: string }> = [];
   let successful = 0;
   let failed = 0;
-
-  console.log(`Starting bulk distribution engine for ${recipients.length} recipients.`);
 
   for (let i = 0; i < recipients.length; i++) {
     const item = recipients[i];
     const jid = typeof item === "string" ? item : item.jid;
     const docId = typeof item === "string" ? undefined : item.docId;
 
-    try {
-      const onWhatsAppList = await sock.onWhatsApp(jid.split("@")[0]);
-      const onWhatsApp = onWhatsAppList?.[0];
-      const targetJid = onWhatsApp?.exists ? onWhatsApp.jid : jid;
+    let sendSuccess = false;
+    let attempts = 0;
+    const maxAttempts = 3;
 
-      await sock.sendMessage(targetJid, { text: message });
-      console.log(`[${i + 1}/${recipients.length}] Sent message to ${targetJid}`);
-      successful++;
-      results.push({ jid: targetJid, status: "success" });
+    while (!sendSuccess && attempts < maxAttempts) {
+      attempts++;
+      try {
+        sock = await getWhatsAppClient();
+        const onWhatsAppList = await sock.onWhatsApp(jid.split("@")[0]);
+        const onWhatsApp = onWhatsAppList?.[0];
+        const targetJid = onWhatsApp?.exists ? onWhatsApp.jid : jid;
 
-      if (docId && onMessageSuccess) {
-        try {
-          await onMessageSuccess(docId, targetJid);
-        } catch (e) {
-          console.warn(`Failed to execute onMessageSuccess callback for docId ${docId}:`, e);
+        await sock.sendMessage(targetJid, { text: message });
+        console.log(`[${i + 1}/${recipients.length}] Sent message to ${targetJid}`);
+        successful++;
+        sendSuccess = true;
+        results.push({ jid: targetJid, status: "success" });
+
+        if (docId && onMessageSuccess) {
+          try {
+            await onMessageSuccess(docId, targetJid);
+          } catch (e) {
+            console.warn(`Failed to execute onMessageSuccess callback for docId ${docId}:`, e);
+          }
+        }
+      } catch (err: any) {
+        console.error(`[${i + 1}/${recipients.length}] Attempt ${attempts} failed for ${jid}:`, err?.message || err);
+        if (attempts < maxAttempts) {
+          console.log(`Reconnecting WhatsApp gateway client (attempt ${attempts + 1}/${maxAttempts})...`);
+          await delay(2500);
+          try {
+            sock = await getWhatsAppClient(true);
+          } catch (e) {}
+        } else {
+          failed++;
+          results.push({
+            jid,
+            status: "failed",
+            error: err?.message || String(err),
+          });
         }
       }
-    } catch (err: any) {
-      console.error(`[${i + 1}/${recipients.length}] Failed to send to ${jid}:`, err?.message || err);
-      failed++;
-      results.push({
-        jid,
-        status: "failed",
-        error: err?.message || String(err),
-      });
     }
 
     // Apply anti-spam rate limiting pause (1.0s to 2.5s)

@@ -103,82 +103,104 @@ async function getMessageTemplate(
 async function executeBulkBroadcast(broadcastTag: string) {
   console.log(`[${broadcastTag}] Starting WhatsApp broadcast execution for delegates...`);
 
-  // 1. Query 'delegates' collection in Firestore
-  const delegatesSnap = await db.collection("delegates").get();
-
-  if (delegatesSnap.empty) {
-    console.warn(`[${broadcastTag}] No documents found in Firestore 'delegates' collection. Aborting broadcast.`);
-    return { status: "empty", total: 0 };
+  // Mutex Lock Check to prevent concurrent broadcast runs
+  const runLockRef = db.collection("broadcast_state").doc("current_run");
+  const lockSnap = await runLockRef.get();
+  if (lockSnap.exists) {
+    const lockData = lockSnap.data();
+    if (lockData?.isRunning) {
+      const startTime = new Date(lockData.startTime).getTime();
+      const now = Date.now();
+      // If run started less than 10 minutes ago, skip concurrent execution
+      if (now - startTime < 10 * 60 * 1000) {
+        console.warn(`[${broadcastTag}] A broadcast run is already active (started ${Math.round((now - startTime)/1000)}s ago). Skipping concurrent execution.`);
+        return { status: "already_running" };
+      }
+    }
   }
 
-  const recipients: Array<{ jid: string; docId: string }> = [];
-  const userMap = new Map<string, string>(); // JID -> Delegate Name
+  await runLockRef.set({ isRunning: true, startTime: new Date().toISOString(), tag: broadcastTag });
 
-  delegatesSnap.forEach((doc) => {
-    const data = doc.data();
-    const rawPhone = extractDelegatePhone(data);
-    const delegateName = extractDelegateName(data);
+  try {
+    // 1. Query 'delegates' collection in Firestore
+    const delegatesSnap = await db.collection("delegates").get();
 
-    if (!rawPhone) {
-      console.warn(`Delegate document ${doc.id} is missing both 'whatsApp' and 'phone' fields. Skipping.`);
-      return;
+    if (delegatesSnap.empty) {
+      console.warn(`[${broadcastTag}] No documents found in Firestore 'delegates' collection. Aborting broadcast.`);
+      return { status: "empty", total: 0 };
     }
 
-    // Sanitize phone number to E.164 format and WhatsApp JID
-    const sanitized = sanitizeToJid(rawPhone);
+    const recipients: Array<{ jid: string; docId: string }> = [];
+    const userMap = new Map<string, string>(); // JID -> Delegate Name
 
-    if (!sanitized.isValid) {
-      console.warn(`Delegate document ${doc.id} has invalid phone format ("${rawPhone}"). Skipping.`);
-      return;
+    delegatesSnap.forEach((doc) => {
+      const data = doc.data();
+      const rawPhone = extractDelegatePhone(data);
+      const delegateName = extractDelegateName(data);
+
+      if (!rawPhone) {
+        console.warn(`Delegate document ${doc.id} is missing both 'whatsApp' and 'phone' fields. Skipping.`);
+        return;
+      }
+
+      // Sanitize phone number to E.164 format and WhatsApp JID
+      const sanitized = sanitizeToJid(rawPhone);
+
+      if (!sanitized.isValid) {
+        console.warn(`Delegate document ${doc.id} has invalid phone format ("${rawPhone}"). Skipping.`);
+        return;
+      }
+
+      if (!userMap.has(sanitized.jid)) {
+        recipients.push({ jid: sanitized.jid, docId: doc.id });
+        userMap.set(sanitized.jid, delegateName);
+      }
+    });
+
+    if (recipients.length === 0) {
+      console.warn(`[${broadcastTag}] No valid WhatsApp phone numbers could be extracted from 'delegates' records.`);
+      return { status: "no_valid_numbers", total: 0 };
     }
 
-    if (!userMap.has(sanitized.jid)) {
-      recipients.push({ jid: sanitized.jid, docId: doc.id });
-      userMap.set(sanitized.jid, delegateName);
-    }
-  });
+    console.log(`[${broadcastTag}] Successfully extracted ${recipients.length} valid delegate phone numbers for broadcast.`);
 
-  if (recipients.length === 0) {
-    console.warn(`[${broadcastTag}] No valid WhatsApp phone numbers could be extracted from 'delegates' records.`);
-    return { status: "no_valid_numbers", total: 0 };
+    const broadcastMessage = await getMessageTemplate(
+      "broadcast",
+      DEFAULT_BROADCAST_MESSAGE
+    );
+
+    // Execute bulk message queue with rate-limiting safety controls and live Firestore document updates
+    const stats = await sendBulkMessages(
+      recipients,
+      broadcastMessage,
+      async (docId: string, jid: string) => {
+        await db.collection("delegates").doc(docId).set(
+          {
+            whatsappWelcomeSent: true,
+            broadcastSent: true,
+            whatsappWelcomeTimestamp: new Date().toISOString(),
+            sanitizedPhone: jid.split("@")[0],
+          },
+          { merge: true }
+        );
+      }
+    );
+
+    // Log broadcast audit trail into Firestore `broadcast_logs` collection
+    await db.collection("broadcast_logs").add({
+      tag: broadcastTag,
+      timestamp: new Date().toISOString(),
+      totalRecipients: stats.total,
+      successfulCount: stats.successful,
+      failedCount: stats.failed,
+      details: stats.details,
+    });
+
+    console.log(`[${broadcastTag}] Broadcast completed and audit trail logged to Firestore.`);
+    return { status: "completed", ...stats };
+  } finally {
+    await runLockRef.set({ isRunning: false, endTime: new Date().toISOString() });
   }
-
-  console.log(`[${broadcastTag}] Successfully extracted ${recipients.length} valid delegate phone numbers for broadcast.`);
-
-  const broadcastMessage = await getMessageTemplate(
-    "broadcast",
-    DEFAULT_BROADCAST_MESSAGE
-  );
-
-  // Execute bulk message queue with rate-limiting safety controls and live Firestore document updates
-  const stats = await sendBulkMessages(
-    recipients,
-    broadcastMessage,
-    async (docId: string, jid: string) => {
-      await db.collection("delegates").doc(docId).set(
-        {
-          whatsappWelcomeSent: true,
-          broadcastSent: true,
-          whatsappWelcomeTimestamp: new Date().toISOString(),
-          sanitizedPhone: jid.split("@")[0],
-        },
-        { merge: true }
-      );
-    }
-  );
-
-  // Log broadcast audit trail into Firestore `broadcast_logs` collection
-  await db.collection("broadcast_logs").add({
-    tag: broadcastTag,
-    timestamp: new Date().toISOString(),
-    totalRecipients: stats.total,
-    successfulCount: stats.successful,
-    failedCount: stats.failed,
-    details: stats.details,
-  });
-
-  console.log(`[${broadcastTag}] Broadcast completed and audit trail logged to Firestore.`);
-  return { status: "completed", ...stats };
 }
 
 /**
