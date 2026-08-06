@@ -130,11 +130,17 @@ async function executeBulkBroadcast(broadcastTag: string) {
       return { status: "empty", total: 0 };
     }
 
-    const recipients: Array<{ jid: string; docId: string }> = [];
+    const pendingRecipients: Array<{ jid: string; docId: string }> = [];
     const userMap = new Map<string, string>(); // JID -> Delegate Name
 
     delegatesSnap.forEach((doc) => {
       const data = doc.data();
+
+      // SKIP delegates who have already received the broadcast
+      if (data.whatsappWelcomeSent === true || data.broadcastSent === true) {
+        return;
+      }
+
       const rawPhone = extractDelegatePhone(data);
       const delegateName = extractDelegateName(data);
 
@@ -152,26 +158,30 @@ async function executeBulkBroadcast(broadcastTag: string) {
       }
 
       if (!userMap.has(sanitized.jid)) {
-        recipients.push({ jid: sanitized.jid, docId: doc.id });
+        pendingRecipients.push({ jid: sanitized.jid, docId: doc.id });
         userMap.set(sanitized.jid, delegateName);
       }
     });
 
-    if (recipients.length === 0) {
-      console.warn(`[${broadcastTag}] No valid WhatsApp phone numbers could be extracted from 'delegates' records.`);
-      return { status: "no_valid_numbers", total: 0 };
+    if (pendingRecipients.length === 0) {
+      console.log(`[${broadcastTag}] All delegates have already received the broadcast message! 0 pending remaining.`);
+      return { status: "all_delivered", total: 0, pendingRemaining: 0 };
     }
 
-    console.log(`[${broadcastTag}] Successfully extracted ${recipients.length} valid delegate phone numbers for broadcast.`);
+    const BATCH_SIZE = 15;
+    const batchToProcess = pendingRecipients.slice(0, BATCH_SIZE);
+    const remainingAfterBatch = pendingRecipients.length - batchToProcess.length;
+
+    console.log(`[${broadcastTag}] Found ${pendingRecipients.length} pending delegates. Processing batch of ${batchToProcess.length} (${remainingAfterBatch} remaining).`);
 
     const broadcastMessage = await getMessageTemplate(
       "broadcast",
       DEFAULT_BROADCAST_MESSAGE
     );
 
-    // Execute bulk message queue with rate-limiting safety controls and live Firestore document updates
+    // Execute bulk message queue for this batch
     const stats = await sendBulkMessages(
-      recipients,
+      batchToProcess,
       broadcastMessage,
       async (docId: string, jid: string) => {
         await db.collection("delegates").doc(docId).set(
@@ -190,14 +200,24 @@ async function executeBulkBroadcast(broadcastTag: string) {
     await db.collection("broadcast_logs").add({
       tag: broadcastTag,
       timestamp: new Date().toISOString(),
-      totalRecipients: stats.total,
+      batchSize: batchToProcess.length,
       successfulCount: stats.successful,
       failedCount: stats.failed,
+      pendingRemaining: remainingAfterBatch,
       details: stats.details,
     });
 
-    console.log(`[${broadcastTag}] Broadcast completed and audit trail logged to Firestore.`);
-    return { status: "completed", ...stats };
+    console.log(`[${broadcastTag}] Batch completed. ${stats.successful} sent, ${remainingAfterBatch} pending remaining.`);
+
+    // If there are still pending delegates remaining, automatically trigger the next batch asynchronously!
+    if (remainingAfterBatch > 0) {
+      console.log(`[${broadcastTag}] Auto-chaining next batch trigger for ${remainingAfterBatch} remaining delegates...`);
+      fetch("https://triggerbroadcastnow-ujzj6cw2xa-uc.a.run.app").catch((e) =>
+        console.warn("Failed to auto-chain triggerBroadcastNow:", e)
+      );
+    }
+
+    return { status: "completed_batch", remainingAfterBatch, ...stats };
   } finally {
     await runLockRef.set({ isRunning: false, endTime: new Date().toISOString() });
   }
