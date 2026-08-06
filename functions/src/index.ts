@@ -100,21 +100,23 @@ async function getMessageTemplate(
 /**
  * Reusable Core Broadcast Runner for `delegates` collection
  */
-async function executeBulkBroadcast(broadcastTag: string) {
+async function executeBulkBroadcast(broadcastTag: string, force = false) {
   console.log(`[${broadcastTag}] Starting WhatsApp broadcast execution for delegates...`);
 
   // Mutex Lock Check to prevent concurrent broadcast runs
   const runLockRef = db.collection("broadcast_state").doc("current_run");
-  const lockSnap = await runLockRef.get();
-  if (lockSnap.exists) {
-    const lockData = lockSnap.data();
-    if (lockData?.isRunning) {
-      const startTime = new Date(lockData.startTime).getTime();
-      const now = Date.now();
-      // If run started less than 10 minutes ago, skip concurrent execution
-      if (now - startTime < 10 * 60 * 1000) {
-        console.warn(`[${broadcastTag}] A broadcast run is already active (started ${Math.round((now - startTime)/1000)}s ago). Skipping concurrent execution.`);
-        return { status: "already_running" };
+  if (!force) {
+    const lockSnap = await runLockRef.get();
+    if (lockSnap.exists) {
+      const lockData = lockSnap.data();
+      if (lockData?.isRunning) {
+        const startTime = new Date(lockData.startTime).getTime();
+        const now = Date.now();
+        // If run started less than 3 minutes ago, skip concurrent execution
+        if (now - startTime < 3 * 60 * 1000) {
+          console.warn(`[${broadcastTag}] A broadcast run is already active (started ${Math.round((now - startTime)/1000)}s ago). Skipping concurrent execution.`);
+          return { status: "already_running" };
+        }
       }
     }
   }
@@ -314,7 +316,8 @@ export const triggerBroadcastNow = onRequest(async (req, res) => {
   }
 
   try {
-    const result = await executeBulkBroadcast("manual_http_trigger");
+    const force = req.query.force === "true" || req.body?.force === true;
+    const result = await executeBulkBroadcast("manual_http_trigger", force);
     res.status(200).json({
       success: true,
       message: "Delegate broadcast executed successfully.",
