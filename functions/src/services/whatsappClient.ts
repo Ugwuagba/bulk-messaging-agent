@@ -21,31 +21,38 @@ const SESSION_DOC_ID = "default_session";
 /**
  * Custom Firestore Authentication State Storage Adapter for Baileys.
  */
-async function useFirestoreAuthState(): Promise<{
+/**
+ * Custom Firestore Authentication State Storage Adapter for Baileys.
+ */
+async function useFirestoreAuthState(forceNew = false): Promise<{
   state: AuthenticationState;
   saveCreds: () => Promise<void>;
 }> {
   const docRef = db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID);
   const keysRef = docRef.collection("keys");
 
-  // Fetch or initialize creds
-  const docSnap = await docRef.get();
   let creds;
 
-  if (!docSnap.exists || !docSnap.data()?.creds) {
+  if (forceNew) {
     creds = initAuthCreds();
   } else {
-    const rawCreds = docSnap.data()?.creds;
-    if (typeof rawCreds === "object") {
-      creds = rawCreds;
+    // Fetch or initialize creds
+    const docSnap = await docRef.get();
+    if (!docSnap.exists || !docSnap.data()?.creds) {
+      creds = initAuthCreds();
     } else {
-      try {
-        creds = JSON.parse(rawCreds, BufferJSON.reviver);
-      } catch (e) {
+      const rawCreds = docSnap.data()?.creds;
+      if (typeof rawCreds === "object") {
+        creds = rawCreds;
+      } else {
         try {
-          creds = JSON.parse(rawCreds);
-        } catch (e2) {
-          creds = initAuthCreds();
+          creds = JSON.parse(rawCreds, BufferJSON.reviver);
+        } catch (e) {
+          try {
+            creds = JSON.parse(rawCreds);
+          } catch (e2) {
+            creds = initAuthCreds();
+          }
         }
       }
     }
@@ -119,13 +126,14 @@ async function useFirestoreAuthState(): Promise<{
 
 let activeSocket: ReturnType<typeof makeWASocket> | null = null;
 let connectionPromise: Promise<ReturnType<typeof makeWASocket>> | null = null;
+let isSocketConnected = false;
 
 /**
  * Initializes or returns the active Baileys WhatsApp client socket,
  * waiting until connection === "open" before resolving.
  */
 export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnType<typeof makeWASocket>> {
-  if (activeSocket && !forceRefresh) {
+  if (activeSocket && isSocketConnected && !forceRefresh) {
     return activeSocket;
   }
   if (connectionPromise && !forceRefresh) {
@@ -137,13 +145,14 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
     } catch (e) {}
     activeSocket = null;
     connectionPromise = null;
+    isSocketConnected = false;
   }
 
-  connectionPromise = new Promise(async (resolve) => {
+  connectionPromise = new Promise(async (resolve, reject) => {
     let authState: { state: AuthenticationState; saveCreds: () => Promise<void> };
 
     try {
-      authState = await useFirestoreAuthState();
+      authState = await useFirestoreAuthState(forceRefresh);
     } catch (err: any) {
       console.warn("Firestore Auth State unavailable. Using local file session ('./whatsapp_session').");
       authState = await useMultiFileAuthState("./whatsapp_session");
@@ -162,15 +171,15 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
     sock.ev.on("creds.update", saveCreds);
 
     const connectionTimeout = setTimeout(() => {
-      if (!activeSocket) {
-        console.warn("WhatsApp connection handshake timed out after 15s. Resolving current socket.");
+      if (!isSocketConnected) {
+        console.warn("WhatsApp connection handshake timed out after 15s. Socket is NOT connected.");
         activeSocket = sock;
         resolve(sock);
       }
     }, 15000);
 
     sock.ev.on("connection.update", async (update) => {
-      const { connection, qr } = update;
+      const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
         console.log("\n=======================================================");
@@ -182,7 +191,7 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
         try {
           const dataUrl = await QRCode.toDataURL(qr, { scale: 10, margin: 4 });
           await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
-            { qrCodeDataUrl: dataUrl, updatedAt: new Date().toISOString() },
+            { qrCodeDataUrl: dataUrl, isAuthenticated: false, updatedAt: new Date().toISOString() },
             { merge: true }
           );
 
@@ -199,6 +208,7 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
         console.log("WhatsApp Gateway Client connected successfully and OPEN!");
         clearTimeout(connectionTimeout);
         activeSocket = sock;
+        isSocketConnected = true;
         // Remove QR code Data URL once authenticated
         await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
           { qrCodeDataUrl: null, isAuthenticated: true, updatedAt: new Date().toISOString() },
@@ -206,6 +216,13 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
         );
         resolve(sock);
       } else if (connection === "close") {
+        isSocketConnected = false;
+        const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
+        console.log(`WhatsApp connection closed with status code: ${statusCode}`);
+        if (statusCode === DisconnectReason.loggedOut) {
+          console.warn("WhatsApp session logged out. Wiping credentials from Firestore.");
+          await clearWhatsAppSession();
+        }
         activeSocket = null;
         connectionPromise = null;
       }
@@ -226,8 +243,15 @@ export async function clearWhatsAppSession(): Promise<void> {
     activeSocket = null;
   }
   connectionPromise = null;
+  isSocketConnected = false;
+
   const docRef = db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID);
-  await docRef.delete();
+  const keysSnap = await docRef.collection("keys").get();
+  const batch = db.batch();
+  keysSnap.forEach((doc) => batch.delete(doc.ref));
+  batch.delete(docRef);
+  await batch.commit();
+  console.log("Firestore whatsapp_sessions and keys wiped successfully.");
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
