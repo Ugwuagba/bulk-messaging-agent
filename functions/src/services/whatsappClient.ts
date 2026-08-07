@@ -180,6 +180,12 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
         console.log("\n=======================================================\n");
 
         try {
+          const dataUrl = await QRCode.toDataURL(qr, { scale: 10, margin: 4 });
+          await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
+            { qrCodeDataUrl: dataUrl, updatedAt: new Date().toISOString() },
+            { merge: true }
+          );
+
           const artifactsDir = "C:\\Users\\OMEN\\.gemini\\antigravity-ide\\brain\\1f7caf4c-df8d-4880-a7f0-d444d385d81c";
           const tempDir = fs.existsSync(artifactsDir) ? path.resolve(__dirname, "../../../") : os.tmpdir();
           const pngPath = path.join(tempDir, "qr.png");
@@ -193,6 +199,11 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
         console.log("WhatsApp Gateway Client connected successfully and OPEN!");
         clearTimeout(connectionTimeout);
         activeSocket = sock;
+        // Remove QR code Data URL once authenticated
+        await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
+          { qrCodeDataUrl: null, isAuthenticated: true, updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
         resolve(sock);
       } else if (connection === "close") {
         activeSocket = null;
@@ -202,6 +213,21 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
   });
 
   return connectionPromise;
+}
+
+/**
+ * Clears stored session data from Firestore and resets active socket connection
+ */
+export async function clearWhatsAppSession(): Promise<void> {
+  if (activeSocket) {
+    try {
+      activeSocket.end(undefined);
+    } catch (e) {}
+    activeSocket = null;
+  }
+  connectionPromise = null;
+  const docRef = db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID);
+  await docRef.delete();
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

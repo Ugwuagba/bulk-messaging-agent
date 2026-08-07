@@ -4,7 +4,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { db } from "./config/firebase";
 import { sanitizeToJid } from "./utils/phoneSanitizer";
-import { sendSingleMessage, sendBulkMessages } from "./services/whatsappClient";
+import { sendSingleMessage, sendBulkMessages, clearWhatsAppSession, getWhatsAppClient } from "./services/whatsappClient";
 
 // Global Cloud Functions Configuration
 setGlobalOptions({
@@ -433,6 +433,7 @@ export const getDashboardOverview = onRequest(async (req, res) => {
         welcomeSentCount,
         welcomePendingCount: delegatesList.length - welcomeSentCount,
         isSessionActive,
+        qrCodeDataUrl: sessionSnap.data()?.qrCodeDataUrl || null,
       },
       delegates: delegatesList,
       recentLogs,
@@ -442,5 +443,101 @@ export const getDashboardOverview = onRequest(async (req, res) => {
       success: false,
       error: error?.message || String(error),
     });
+  }
+});
+
+/**
+ * 6. Reset Session & Request Fresh QR Code Endpoint:
+ * Clears old expired session credentials and initializes a fresh QR code.
+ */
+export const resetWhatsAppSession = onRequest(async (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.status(204).send("");
+    return;
+  }
+
+  try {
+    console.log("Resetting WhatsApp session and initializing fresh QR code generation...");
+    await clearWhatsAppSession();
+    // Trigger fresh client handshake to generate new QR code asynchronously
+    getWhatsAppClient(true).catch((e) => console.warn("Background QR init:", e));
+
+    res.status(200).json({
+      success: true,
+      message: "Session cleared. Fresh QR code is initializing. Check /getQrCode in 5 seconds.",
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || String(err) });
+  }
+});
+
+/**
+ * 7. Live QR Code HTML & Data Endpoint:
+ * Returns the current QR code as an HTML page with image so the user can scan it instantly.
+ */
+export const getQrCode = onRequest(async (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.status(204).send("");
+    return;
+  }
+
+  try {
+    const sessionSnap = await db.collection("whatsapp_sessions").doc("default_session").get();
+    const dataUrl = sessionSnap.data()?.qrCodeDataUrl;
+    const isAuthenticated = sessionSnap.data()?.isAuthenticated;
+
+    if (isAuthenticated) {
+      res.setHeader("Content-Type", "text/html");
+      res.send(`
+        <html>
+          <body style="background:#0b0f17;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;">
+            <h1 style="color:#10b981;">🎉 WhatsApp Connected & Authenticated!</h1>
+            <p>Your session is active. Broadcasts are sending automatically.</p>
+          </body>
+        </html>
+      `);
+      return;
+    }
+
+    if (!dataUrl) {
+      // Trigger QR code initialization if missing
+      getWhatsAppClient(true).catch((e) => console.warn("Background QR init:", e));
+      res.setHeader("Content-Type", "text/html");
+      res.send(`
+        <html>
+          <head><meta http-equiv="refresh" content="3"></head>
+          <body style="background:#0b0f17;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;">
+            <h2>Generating fresh WhatsApp QR Code...</h2>
+            <p>Page will refresh automatically in 3 seconds...</p>
+          </body>
+        </html>
+      `);
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/html");
+    res.send(`
+      <html>
+        <head><meta http-equiv="refresh" content="8"></head>
+        <body style="background:#0b0f17;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;">
+          <h1 style="margin-bottom:10px;">Scan QR Code to Link WhatsApp</h1>
+          <p style="color:#94a3b8;margin-bottom:20px;">Open WhatsApp on your phone > Linked Devices > Link a Device</p>
+          <div style="background:#fff;padding:16px;border-radius:16px;box-shadow:0 0 30px rgba(0,168,132,0.3);">
+            <img src="${dataUrl}" width="300" height="300" />
+          </div>
+          <p style="color:#64748b;margin-top:20px;font-size:12px;">Refreshes automatically until scanned.</p>
+        </body>
+      </html>
+    `);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || String(err) });
   }
 });
