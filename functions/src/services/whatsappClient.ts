@@ -330,9 +330,10 @@ export async function sendBulkMessages(
       }
     }
 
-    // Apply anti-spam rate limiting pause (1.0s to 2.5s)
+    // Apply anti-spam rate limiting pause (6.5s to 8.5s - average 7.0 seconds)
     if (i < recipients.length - 1) {
-      const randomDelay = Math.floor(Math.random() * (2500 - 1000 + 1)) + 1000;
+      const randomDelay = Math.floor(Math.random() * (8500 - 6500 + 1)) + 6500;
+      console.log(`Pacing next message by ${(randomDelay / 1000).toFixed(1)}s for WhatsApp anti-spam compliance...`);
       await delay(randomDelay);
     }
   }

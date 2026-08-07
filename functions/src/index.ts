@@ -170,7 +170,7 @@ async function executeBulkBroadcast(broadcastTag: string, force = false) {
       return { status: "all_delivered", total: 0, pendingRemaining: 0 };
     }
 
-    const BATCH_SIZE = 15;
+    const BATCH_SIZE = 6;
     const batchToProcess = pendingRecipients.slice(0, BATCH_SIZE);
     const remainingAfterBatch = pendingRecipients.length - batchToProcess.length;
 
