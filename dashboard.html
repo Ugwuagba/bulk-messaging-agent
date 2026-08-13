@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +8,9 @@
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
@@ -123,9 +126,20 @@
     }
 
     @keyframes pulse {
-      0% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(1.2); }
-      100% { opacity: 1; transform: scale(1); }
+      0% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.4;
+        transform: scale(1.2);
+      }
+
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
     }
 
     /* Buttons */
@@ -356,7 +370,7 @@
     .tab-btn.active {
       background: var(--bg-card);
       color: #fff;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     }
 
     /* Table */
@@ -443,9 +457,17 @@
       user-select: none;
     }
 
-    .log-info { color: #38bdf8; }
-    .log-success { color: #34d399; }
-    .log-warn { color: #fbbf24; }
+    .log-info {
+      color: #38bdf8;
+    }
+
+    .log-success {
+      color: #34d399;
+    }
+
+    .log-warn {
+      color: #fbbf24;
+    }
 
     /* Template Editor Preview */
     .template-card {
@@ -460,10 +482,11 @@
     }
   </style>
 </head>
+
 <body>
 
   <div class="app-container">
-    
+
     <!-- Top Header -->
     <header>
       <div class="brand">
@@ -482,9 +505,15 @@
           <span id="gatewayStatusText">Gateway Authenticated</span>
         </div>
 
-        <a href="https://us-central1-yalcon2026.cloudfunctions.net/getQrCode" target="_blank" class="btn btn-secondary" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border-color: rgba(245, 158, 11, 0.3);">
+        <a href="https://us-central1-yalcon2026.cloudfunctions.net/getQrCode" target="_blank" class="btn btn-secondary"
+          style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border-color: rgba(245, 158, 11, 0.3);">
           <i class="fa-solid fa-qrcode"></i> Scan QR Code
         </a>
+
+        <button class="btn btn-secondary" onclick="getPairingCodePrompt()"
+          style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border-color: rgba(59, 130, 246, 0.3);">
+          <i class="fa-solid fa-key"></i> Link with Phone Number
+        </button>
 
         <button class="btn btn-secondary" onclick="fetchDashboardData()">
           <i class="fa-solid fa-rotate-right"></i> Refresh
@@ -498,7 +527,7 @@
 
     <!-- Metrics Grid -->
     <div class="metrics-grid">
-      
+
       <div class="metric-card" style="--accent-color: #3b82f6;">
         <div class="metric-header">
           <span class="metric-title">Total Delegates</span>
@@ -541,7 +570,7 @@
 
     <!-- Main Content Layout -->
     <div class="dashboard-grid">
-      
+
       <!-- Left Column: Delegates List -->
       <div class="panel">
         <div class="panel-header">
@@ -554,7 +583,8 @@
         <div class="table-controls">
           <div class="search-box">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="searchInput" class="search-input" placeholder="Search delegate by name or phone..." oninput="filterDelegates()" />
+            <input type="text" id="searchInput" class="search-input" placeholder="Search delegate by name or phone..."
+              oninput="filterDelegates()" />
           </div>
 
           <div class="filter-tabs">
@@ -587,7 +617,7 @@
 
       <!-- Right Column: Audit Logs & Template Preview -->
       <div>
-        
+
         <!-- Live Audit Log Panel -->
         <div class="panel">
           <div class="panel-header">
@@ -618,15 +648,15 @@
           </p>
 
           <div class="template-card">
-🌟 *Weekly Update: Young African Leaders Conference 2026!* 🌟
+            🌟 *Weekly Update: Young African Leaders Conference 2026!* 🌟
 
-Check out the latest updates and finalized schedules on our website:
-🌐 https://yalcon-2026.vercel.app/
+            Check out the latest updates and finalized schedules on our website:
+            🌐 https://yalcon-2026.vercel.app/
 
-Join the conversation in our delegate WhatsApp Group:
-👉 https://chat.whatsapp.com/LOJQw2ovvrm7mdH1h4HzdN
+            Join the conversation in our delegate WhatsApp Group:
+            👉 https://chat.whatsapp.com/LOJQw2ovvrm7mdH1h4HzdN
 
-— The YALCON 2026 Team
+            — The YALCON 2026 Team
           </div>
         </div>
 
@@ -668,8 +698,8 @@ Join the conversation in our delegate WhatsApp Group:
       document.getElementById("statDelivered").innerText = stats.welcomeSentCount || 0;
       document.getElementById("statPending").innerText = stats.welcomePendingCount || 0;
 
-      const rate = stats.totalDelegates > 0 
-        ? Math.round((stats.welcomeSentCount / stats.totalDelegates) * 100) 
+      const rate = stats.totalDelegates > 0
+        ? Math.round((stats.welcomeSentCount / stats.totalDelegates) * 100)
         : 0;
 
       document.getElementById("statRate").innerText = rate + "%";
@@ -681,12 +711,12 @@ Join the conversation in our delegate WhatsApp Group:
       const search = document.getElementById("searchInput").value.toLowerCase().trim();
 
       const filtered = allDelegates.filter(d => {
-        const matchesFilter = 
+        const matchesFilter =
           currentFilter === "all" ? true :
-          currentFilter === "delivered" ? d.welcomeSent :
-          !d.welcomeSent;
+            currentFilter === "delivered" ? d.welcomeSent :
+              !d.welcomeSent;
 
-        const matchesSearch = 
+        const matchesSearch =
           d.name.toLowerCase().includes(search) ||
           d.sanitizedPhone.toLowerCase().includes(search) ||
           d.whatsApp.toLowerCase().includes(search);
@@ -712,8 +742,8 @@ Join the conversation in our delegate WhatsApp Group:
           ? `<span class="badge badge-success"><i class="fa-solid fa-circle-check"></i> Delivered</span>`
           : `<span class="badge badge-pending"><i class="fa-solid fa-clock"></i> Pending / Queue</span>`;
 
-        const timestamp = d.welcomeTimestamp 
-          ? new Date(d.welcomeTimestamp).toLocaleString() 
+        const timestamp = d.welcomeTimestamp
+          ? new Date(d.welcomeTimestamp).toLocaleString()
           : "—";
 
         return `
@@ -751,7 +781,7 @@ Join the conversation in our delegate WhatsApp Group:
       const time = new Date().toLocaleTimeString();
       const line = document.createElement("div");
       line.className = "log-line";
-      
+
       const typeClass = type === "success" ? "log-success" : type === "warn" ? "log-warn" : "log-info";
 
       line.innerHTML = `
@@ -781,6 +811,13 @@ Join the conversation in our delegate WhatsApp Group:
       }
     }
 
+    function getPairingCodePrompt() {
+      const phone = prompt("Enter your WhatsApp phone number (e.g. 08052926468 or +2348052926468):", "2348052926468");
+      if (phone) {
+        window.open(`https://us-central1-yalcon2026.cloudfunctions.net/requestPairingCode?phone=${encodeURIComponent(phone)}`, "_blank");
+      }
+    }
+
     function escapeHtml(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
@@ -790,4 +827,5 @@ Join the conversation in our delegate WhatsApp Group:
     setInterval(fetchDashboardData, 15000);
   </script>
 </body>
+
 </html>

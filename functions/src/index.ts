@@ -4,7 +4,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { db } from "./config/firebase";
 import { sanitizeToJid } from "./utils/phoneSanitizer";
-import { sendSingleMessage, sendBulkMessages, clearWhatsAppSession, getWhatsAppClient } from "./services/whatsappClient";
+import { sendSingleMessage, sendBulkMessages, clearWhatsAppSession, getWhatsAppClient, requestWhatsAppPairingCode } from "./services/whatsappClient";
 
 // Global Cloud Functions Configuration
 setGlobalOptions({
@@ -534,6 +534,42 @@ export const getQrCode = onRequest(async (req, res) => {
             <img src="${dataUrl}" width="300" height="300" />
           </div>
           <p style="color:#64748b;margin-top:20px;font-size:12px;">Refreshes automatically until scanned.</p>
+        </body>
+      </html>
+    `);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || String(err) });
+  }
+});
+
+/**
+ * 8. Phone Number Pairing Code Endpoint:
+ * Allows linking WhatsApp using phone number & 8-character pairing code instead of scanning QR code!
+ */
+export const requestPairingCode = onRequest(async (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.status(204).send("");
+    return;
+  }
+
+  try {
+    const rawPhone = (req.query.phone || req.body?.phone || "2348052926468") as string;
+    const pairingCode = await requestWhatsAppPairingCode(rawPhone);
+
+    res.setHeader("Content-Type", "text/html");
+    res.send(`
+      <html>
+        <body style="background:#0b0f17;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
+          <h1 style="margin-bottom:10px;">WhatsApp Pairing Code</h1>
+          <p style="color:#94a3b8;margin-bottom:20px;text-align:center;">Open WhatsApp on your phone > <b>Linked Devices > Link a Device > Link with phone number instead</b></p>
+          <div style="background:#141c28;border:2px solid #00a884;padding:24px 36px;border-radius:16px;box-shadow:0 0 30px rgba(0,168,132,0.4);letter-spacing:6px;font-size:36px;font-weight:800;color:#00a884;font-family:monospace;">
+            ${pairingCode}
+          </div>
+          <p style="color:#64748b;margin-top:20px;font-size:13px;">Enter this code on your phone when prompted.</p>
         </body>
       </html>
     `);

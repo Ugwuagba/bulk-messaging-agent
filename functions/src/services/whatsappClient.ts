@@ -1,4 +1,5 @@
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   AuthenticationState,
@@ -14,6 +15,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { db } from "../config/firebase";
+import { sanitizeToJid } from "../utils/phoneSanitizer";
 
 const SESSION_COLLECTION = "whatsapp_sessions";
 const SESSION_DOC_ID = "default_session";
@@ -165,7 +167,8 @@ export async function getWhatsAppClient(forceRefresh = false): Promise<ReturnTyp
       version,
       auth: state,
       printQRInTerminal: false,
-      browser: ["Firebase Automation Agent", "Chrome", "1.0.0"],
+      browser: Browsers.ubuntu("Chrome"),
+      markOnlineOnConnect: false,
     });
 
     sock.ev.on("creds.update", saveCreds);
@@ -252,6 +255,71 @@ export async function clearWhatsAppSession(): Promise<void> {
   batch.delete(docRef);
   await batch.commit();
   console.log("Firestore whatsapp_sessions and keys wiped successfully.");
+}
+
+/**
+ * Generates an 8-character WhatsApp Pairing Code for linking via phone number.
+ */
+export async function requestWhatsAppPairingCode(rawPhoneNumber: string): Promise<string> {
+  // 1. Clear stale session data
+  await clearWhatsAppSession();
+
+  // 2. Format phone number to clean digits (e.g. 2348052926468)
+  const sanitized = sanitizeToJid(rawPhoneNumber);
+  const digitsOnly = sanitized.jid.split("@")[0];
+
+  console.log(`Requesting WhatsApp pairing code for phone number: ${digitsOnly}...`);
+
+  // 3. Initialize fresh auth state & socket
+  const authState = await useFirestoreAuthState(true);
+  const { state, saveCreds } = authState;
+  const { version } = await fetchLatestBaileysVersion();
+
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    printQRInTerminal: false,
+    browser: Browsers.ubuntu("Chrome"),
+    markOnlineOnConnect: false,
+  });
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect } = update;
+    if (connection === "open") {
+      console.log("WhatsApp Pairing Code Session Connected & Open!");
+      activeSocket = sock;
+      isSocketConnected = true;
+      await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
+        { qrCodeDataUrl: null, pairingCode: null, isAuthenticated: true, updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
+    } else if (connection === "close") {
+      isSocketConnected = false;
+      const statusCode = (lastDisconnect?.error as Boom)?.output?.statusCode;
+      if (statusCode === DisconnectReason.loggedOut) {
+        await clearWhatsAppSession();
+      }
+    }
+  });
+
+  // Wait 3 seconds for WebSocket connection initialization before requesting code
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  const rawCode = await sock.requestPairingCode(digitsOnly);
+  const pairingCode = rawCode?.match(/.{1,4}/g)?.join("-") || rawCode;
+  console.log(`Successfully generated pairing code: ${pairingCode} for ${digitsOnly}`);
+
+  activeSocket = sock;
+
+  // Store pairing code in Firestore for UI display
+  await db.collection(SESSION_COLLECTION).doc(SESSION_DOC_ID).set(
+    { pairingCode, phoneUsed: digitsOnly, isAuthenticated: false, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+
+  return pairingCode;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
